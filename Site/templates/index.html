@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Home Automation - Sensor Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🏠 Home Automation Dashboard</h1>
+            <p>Real-time Sensor Data Monitoring</p>
+            <div class="header-status">
+                <span id="lastRefresh">Loading...</span>
+                <span id="dbStatus" class="db-status">●</span>
+            </div>
+        </header>
+
+        <div class="content">
+            <!-- Live Meters Display -->
+            <div class="section">
+                <h2>Live Sensor Readings</h2>
+                <div id="metersSection">
+                    <div class="meters-container" id="metersContainer">
+                        {% if meters %}
+                            {% for meter in meters %}
+                                <div class="meter-card">
+                                    <div class="meter-header">
+                                        <h3>{{ meter.type }}</h3>
+                                        <span class="meter-id">ID: {{ meter.id }}</span>
+                                    </div>
+                                    <div class="meter-display">
+                                        <svg class="gauge-svg" viewBox="0 0 200 140">
+                                            <!-- Gauge background arc -->
+                                            <path class="gauge-bg" d="M 30 130 A 85 85 0 0 1 170 130" />
+                                            
+                                            <!-- Gauge colored arc -->
+                                            <path class="gauge-arc" d="M 30 130 A 85 85 0 0 1 170 130" 
+                                                  stroke-dasharray="{{ (meter.value / 100 * 268)|int }} 268" />
+                                            
+                                            <!-- Scale labels -->
+                                            <g class="scale-labels">
+                                                <text x="25" y="145">0</text>
+                                                <text x="100" y="25">50</text>
+                                                <text x="175" y="145">100</text>
+                                            </g>
+                                            
+                                            <!-- Needle -->
+                                            <g transform="translate(100, 130)" class="needle-group">
+                                                <line x1="0" y1="0" x2="0" y2="-75" class="needle" 
+                                                      transform="rotate({{ -90 + (meter.value / 100 * 180) }})" />
+                                                <circle cx="0" cy="0" r="6" class="needle-center" />
+                                            </g>
+                                        </svg>
+                                        <div class="value-display">{{ "%.2f"|format(meter.value) }}</div>
+                                    </div>
+                                    <div class="meter-footer">
+                                        <p class="last-update">Last Updated: {{ meter.time }}</p>
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        {% else %}
+                            <p class="no-data">No sensor data available</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- System Status -->
+            <div class="section">
+                <h2>System Status</h2>
+                <div class="status-box">
+                    {% if db_connected %}
+                        <p class="status-ok">✓ Database Connected</p>
+                    {% else %}
+                        <p class="status-error">✗ Database Disconnected</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const REFRESH_INTERVAL = 30000; // 30 seconds
+        let refreshTimer = null;
+
+        // Format time difference
+        function getTimeAgo(isoString) {
+            const date = new Date(isoString);
+            const now = new Date();
+            const diffMs = now - date;
+            const diffSecs = Math.floor(diffMs / 1000);
+            const diffMins = Math.floor(diffSecs / 60);
+            const diffHours = Math.floor(diffMins / 60);
+            const diffDays = Math.floor(diffHours / 24);
+
+            if (diffSecs < 60) return 'just now';
+            if (diffMins < 60) return `${diffMins}m ago`;
+            if (diffHours < 24) return `${diffHours}h ago`;
+            if (diffDays < 7) return `${diffDays}d ago`;
+            return date.toLocaleDateString();
+        }
+
+        // Reload meters from server
+        async function reloadMeters() {
+            try {
+                const response = await fetch(window.location.href, {
+                    method: 'GET',
+                    headers: { 'Accept': 'application/json' }
+                });
+
+                if (!response.ok) {
+                    console.error('Failed to reload meters');
+                    return;
+                }
+
+                const html = await response.text();
+                alert(html);
+                // Parse the response to extract meters data
+                const parser = new DOMParser();
+                const doc = parser.parseFromString(html, 'text/html');
+                const newContainer = doc.getElementById('metersContainer');
+                alert(newContainer.innerHTML);
+                
+                if (newContainer) {
+                    // Replace only the meters container
+                    document.getElementById('metersContainer').innerHTML = newContainer.innerHTML;
+                }
+
+                // Update last refresh time
+                const now = new Date();
+                const timeStr = now.toLocaleTimeString();
+                document.getElementById('lastRefresh').textContent = `Last refreshed: ${timeStr}`;
+                document.getElementById('lastRefresh').style.opacity = '1';
+
+            } catch (error) {
+                console.error('Error reloading meters:', error);
+            }
+        }
+
+        // Start auto-refresh
+        function startAutoRefresh() {
+            // Initial refresh
+            reloadMeters();
+            
+            // Refresh every 30 seconds
+            refreshTimer = setInterval(reloadMeters, REFRESH_INTERVAL);
+        }
+
+        // Stop auto-refresh
+        function stopAutoRefresh() {
+            if (refreshTimer) {
+                clearInterval(refreshTimer);
+                refreshTimer = null;
+            }
+        }
+
+        // Page visibility change (pause when tab is inactive)
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                stopAutoRefresh();
+            } else {
+                startAutoRefresh();
+            }
+        });
+
+        // Initialize on page load
+        window.addEventListener('DOMContentLoaded', () => {
+            startAutoRefresh();
+        });
+
+        // Cleanup on page unload
+        window.addEventListener('beforeunload', () => {
+            stopAutoRefresh();
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,61 @@
+version: '3.8'
+
+services:
+  mongodb:
+    image: mongo:7.0
+    container_name: home-automation-mongodb
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: admin123
+      MONGO_INITDB_DATABASE: home_automation
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - home-automation-network
+    healthcheck:
+      test: echo 'db.runCommand("ping").ok' | mongosh localhost/test --quiet
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  site:
+    build: ./Site
+    container_name: home-automation-site
+    environment:
+      MONGO_URI: "mongodb://admin:admin123@mongodb:27017/"
+      DB_NAME: "home_automation"
+      COLLECTION_NAME: "sensor_data"
+    ports:
+      - "5000:5000"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks:
+      - home-automation-network
+    restart: unless-stopped
+
+  api:
+    build: ./API
+    container_name: home-automation-api
+    environment:
+      MONGO_URI: "mongodb://admin:admin123@mongodb:27017/"
+      DB_NAME: "home_automation"
+      COLLECTION_NAME: "sensor_data"
+      API_KEY: "p7Q2tV0oW8zq3KpGx9Jt4fN2sD1uR6yBv8Hc5Lk3Qw7Zx1Tg9Fp2Mn4Rs6Uj8Y"
+    ports:
+      - "5001:5001"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks:
+      - home-automation-network
+    restart: unless-stopped
+
+volumes:
+  mongodb_data:
+
+networks:
+  home-automation-network:
+    driver: bridge
